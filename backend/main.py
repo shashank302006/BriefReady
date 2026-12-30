@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from backend.schemas import AnalyzeRequest, AnalyzeResponse
-
+from backend.graph import brief_graph
 
 app = FastAPI(title="BriefReady API")
 
@@ -18,17 +18,51 @@ def health_check():
     return {"status": "ok"}
 
 
+
 @app.post("/api/analyze", response_model=AnalyzeResponse)
 def analyze_request(request: AnalyzeRequest):
 
     if not request.request_text.strip():
         raise HTTPException(
-        status_code=400,
-        detail={
-            "code": "EMPTY_REQUEST",
-            "message": "Please paste a client request first."
-        }
-    )
+            status_code=400,
+            detail={
+                "code": "EMPTY_REQUEST",
+                "message": "Please paste a client request first."
+            }
+        )
+
+    if len(request.request_text) > 10000:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "REQUEST_TOO_LONG",
+                "message": "This request is too long. Please shorten it."
+            }
+        )
+
+    try:
+        result = brief_graph.invoke({
+            "request_text": request.request_text
+        })
+
+        return AnalyzeResponse(
+            summary=result["summary"],
+            points=result["points"],
+            deliverables=result["deliverables"],
+            questions=result["questions"]
+        )
+
+    except Exception as e:
+        print("AI processing error:", str(e))
+
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "AI_FAILED",
+                "message": "We couldn't analyze this request. Please try again."
+            }
+        )
+
 
     if len(request.request_text) > 10000:
         raise HTTPException(

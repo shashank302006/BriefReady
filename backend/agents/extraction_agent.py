@@ -1,9 +1,13 @@
 
 import os
 import json
+import time
+
 from google import genai
 from dotenv import load_dotenv
+
 from backend.schemas import Point, Deliverable
+
 
 load_dotenv()
 
@@ -11,9 +15,16 @@ client = genai.Client(
     api_key=os.getenv("GEMINI_API_KEY")
 )
 
+
 SUBJECTIVE_WORDS = {
-    "modern", "beautiful", "attractive", "professional",
-    "elegant", "creative", "simple", "user-friendly"
+    "modern",
+    "beautiful",
+    "attractive",
+    "professional",
+    "elegant",
+    "creative",
+    "simple",
+    "user-friendly"
 }
 
 
@@ -46,12 +57,14 @@ Rules:
    - id (example: d1)
    - text (name of the deliverable)
    - point_id (ID of a confirmed point)
-    like exapmple
-    {{
-  "id": "d1",
-  "text": "Website",
-  "point_id": "p1"
-    }}
+
+   Example:
+   {{
+       "id": "d1",
+       "text": "Website",
+       "point_id": "p1"
+   }}
+
 10. Never use "name" instead of "text".
 11. Every deliverable must reference a valid confirmed point.
 12. If nothing is found, return empty arrays.
@@ -61,15 +74,29 @@ Client request:
 {request_text}
 """
 
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config={"response_mime_type": "application/json"}
-    )
+    # Retry Gemini once if it temporarily fails.
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=prompt,
+                config={"response_mime_type": "application/json"}
+            )
+            break
+
+        except Exception:
+            if attempt == 2:
+                raise
+
+            wait_time = 2 ** (attempt + 1)
+
+            print(f"Gemini unavailable. Retrying in {wait_time} seconds...")
+            time.sleep(wait_time)
 
     result = json.loads(response.text)
 
     points = []
+
     for p in result["points"]:
         point = Point.model_validate(p)
 
@@ -85,10 +112,14 @@ Client request:
                 continue
 
         if point.label != "confirmed":
-            raise ValueError("Extraction agent can only return confirmed points")
+            raise ValueError(
+                "Extraction agent can only return confirmed points"
+            )
 
         if not point.quote or point.quote not in request_text:
-            raise ValueError("Point quote must exist exactly in the client request")
+            raise ValueError(
+                "Point quote must exist exactly in the client request"
+            )
 
         points.append(point)
 
@@ -99,14 +130,14 @@ Client request:
 
     point_ids = {point.id for point in points}
 
-    for deliverable in deliverables:
-        if deliverable.point_id not in point_ids:
-            raise ValueError("Deliverable references an invalid point_id")
+    deliverables = [
+        deliverable
+        for deliverable in deliverables
+        if deliverable.point_id in point_ids
+    ]
 
     return {
         "summary": result["summary"],
         "points": [p.model_dump() for p in points],
-        "deliverables": [
-            d.model_dump() for d in deliverables
-        ]
+        "deliverables": [d.model_dump() for d in deliverables]
     }
