@@ -2,9 +2,15 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from backend.schemas import AnalyzeRequest, AnalyzeResponse
 from backend.graph import brief_graph
-
+from fastapi.middleware.cors import CORSMiddleware
 app = FastAPI(title="BriefReady API")
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     return JSONResponse(
