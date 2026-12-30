@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { analyzeRequest } from "../lib/api";
+import { analyzeBrief } from "../lib/briefApi";
+import { AnalysisErrorBanner } from "../components/AnalysisErrorBanner";
 import type { AnalysisResult, PointLabel } from "../types/brief";
 
 const MAX_CHARS = 10000;
@@ -24,7 +26,7 @@ export default function Home() {
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
-  const handleAnalyze = async () => {
+  const runAnalysis = async (forceMock: boolean) => {
     setError(null);
     if (!requestText.trim()) {
       setError("Please paste a client request first.");
@@ -37,7 +39,9 @@ export default function Home() {
 
     setLoading(true);
     try {
-      const data = await analyzeRequest(requestText, { useMock });
+      const data = forceMock
+        ? await analyzeRequest(requestText, { useMock: true })
+        : ((await analyzeBrief(requestText)) as AnalysisResult);
       setResult(data);
       setFilter("all");
     } catch (err) {
@@ -47,6 +51,15 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleAnalyze = async () => {
+    await runAnalysis(useMock);
+  };
+
+  const handleSwitchToMock = async () => {
+    setUseMock(true);
+    await runAnalysis(true);
   };
 
   const copyText = async (text: string, tag: string) => {
@@ -181,9 +194,11 @@ export default function Home() {
             </button>
           </div>
           {error && (
-            <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-              {error}
-            </p>
+            <AnalysisErrorBanner
+              message={error}
+              onRetry={handleAnalyze}
+              onUseMock={handleSwitchToMock}
+            />
           )}
         </section>
 
