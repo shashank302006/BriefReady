@@ -1,44 +1,24 @@
-﻿"use client";
+"use client";
 
-import { useState } from "react";
-import mockData from "../mock.json";
-
-type Label = "confirmed" | "unclear" | "missing";
-
-interface Point {
-  id: string;
-  label: Label;
-  category: string;
-  text: string;
-  quote: string | null;
-  reason: string | null;
-}
-
-interface Deliverable {
-  id: string;
-  text: string;
-  point_id: string;
-}
-
-interface Question {
-  id: string;
-  text: string;
-  point_id: string;
-}
-
-interface AnalysisResult {
-  summary: string;
-  points: Point[];
-  deliverables: Deliverable[];
-  questions: Question[];
-}
+import { useMemo, useState } from "react";
+import { analyzeRequest } from "../lib/api";
+import type { AnalysisResult, PointLabel } from "../types/brief";
 
 const MAX_CHARS = 10000;
+
+const LABEL_BADGE: Record<PointLabel, string> = {
+  confirmed: "bg-green-100 text-green-900 border-green-300",
+  unclear: "bg-amber-100 text-amber-900 border-amber-300",
+  missing: "bg-red-100 text-red-900 border-red-300",
+};
 
 export default function Home() {
   const [requestText, setRequestText] = useState(
     "Build a modern portfolio site with a photo gallery by 20 January."
   );
+  const [useMock, setUseMock] = useState(true);
+  const [filter, setFilter] = useState<"all" | PointLabel>("all");
+  const [newDeliverable, setNewDeliverable] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
@@ -57,22 +37,9 @@ export default function Home() {
 
     setLoading(true);
     try {
-      await new Promise((res) => setTimeout(res, 400));
-      setResult(structuredClone(mockData as AnalysisResult));
-
-      /*
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-      const res = await fetch(`${apiUrl}/api/analyze`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request_text: requestText }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error?.message || "The analysis failed. Please try again.");
-      }
+      const data = await analyzeRequest(requestText, { useMock });
       setResult(data);
-      */
+      setFilter("all");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "The analysis failed. Please try again."
@@ -88,6 +55,36 @@ export default function Home() {
     setTimeout(() => setCopied(null), 1500);
   };
 
+  const filteredPoints = useMemo(() => {
+    if (!result) return [];
+    if (filter === "all") return result.points;
+    return result.points.filter((p) => p.label === filter);
+  }, [result, filter]);
+
+  const addDeliverable = () => {
+    if (!result || !newDeliverable.trim()) return;
+    setResult({
+      ...result,
+      deliverables: [
+        ...result.deliverables,
+        {
+          id: `d${result.deliverables.length + 1}`,
+          text: newDeliverable.trim(),
+          point_id: "manual",
+        },
+      ],
+    });
+    setNewDeliverable("");
+  };
+
+  const removeDeliverable = (id: string) => {
+    if (!result) return;
+    setResult({
+      ...result,
+      deliverables: result.deliverables.filter((d) => d.id !== id),
+    });
+  };
+
   const buildBriefMarkdown = () => {
     if (!result) return "";
     const confirmed = result.points.filter((p) => p.label === "confirmed");
@@ -98,41 +95,60 @@ export default function Home() {
       "# Project Brief (BriefReady)",
       "",
       "## Summary",
-      result.summary,
+      result.summary || "To be confirmed",
       "",
       "## Confirmed Requirements",
-      ...confirmed.map((p) => `- ${p.text}${p.quote ? ` ("${p.quote}")` : ""}`),
+      ...(confirmed.length
+        ? confirmed.map((p) => `- ${p.text}${p.quote ? ` ("${p.quote}")` : ""}`)
+        : ["- None listed"]),
       "",
-      "## Unclear / Ambiguous (To be confirmed)",
-      ...unclear.map(
-        (p) => `- ${p.text}${p.quote ? ` ("${p.quote}")` : ""} — ${p.reason ?? ""}`
-      ),
+      "## Unclear (To be confirmed)",
+      ...(unclear.length
+        ? unclear.map(
+            (p) =>
+              `- ${p.text}${p.quote ? ` ("${p.quote}")` : ""} — To be confirmed${
+                p.reason ? ` (${p.reason})` : ""
+              }`
+          )
+        : ["- None"]),
       "",
       "## Missing Decisions (To be confirmed)",
-      ...missing.map((p) => `- ${p.text} — ${p.reason ?? ""}`),
+      ...(missing.length
+        ? missing.map(
+            (p) => `- ${p.text} — To be confirmed${p.reason ? ` (${p.reason})` : ""}`
+          )
+        : ["- None"]),
       "",
       "## Deliverables Checklist",
-      ...result.deliverables.map((d) => `- [ ] ${d.text}`),
+      ...(result.deliverables.length
+        ? result.deliverables.map((d) => `- [ ] ${d.text}`)
+        : ["- To be confirmed"]),
       "",
       "## Questions for the Client",
-      ...result.questions.map((q, i) => `${i + 1}. ${q.text}`),
+      ...(result.questions.length
+        ? result.questions.map((q, i) => `${i + 1}. ${q.text}`)
+        : ["- None"]),
     ].join("\n");
-  };
-
-  const labelStyle: Record<Label, string> = {
-    confirmed: "bg-green-100 text-green-800 border-green-300",
-    unclear: "bg-amber-100 text-amber-800 border-amber-300",
-    missing: "bg-red-100 text-red-800 border-red-300",
   };
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900 p-6 md:p-10">
       <div className="max-w-6xl mx-auto space-y-6">
-        <header>
-          <h1 className="text-3xl font-bold tracking-tight">BriefReady</h1>
-          <p className="text-slate-600 mt-1">
-            Clarity before commitment — turn a vague client request into a structured, editable brief.
-          </p>
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">BriefReady</h1>
+            <p className="text-slate-600 mt-1">
+              Clarity before commitment — separate confirmed scope from unclear and missing decisions.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-xs font-medium bg-white border border-slate-300 rounded-lg px-3 py-2">
+            <input
+              type="checkbox"
+              checked={useMock}
+              onChange={(e) => setUseMock(e.target.checked)}
+            />
+            Use mock data (off = POST /api/analyze)
+          </label>
         </header>
 
         <section className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
@@ -149,12 +165,12 @@ export default function Home() {
             rows={4}
             value={requestText}
             onChange={(e) => setRequestText(e.target.value)}
-            placeholder="Paste an email, WhatsApp, or chat message from your client..."
+            placeholder="Paste an email, chat, or message from your client..."
             className="w-full rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-slate-500">
-              Requests are processed via Gemini API and not stored permanently. Please remove confidential details first.
+              Processed via Gemini API without permanent storage. Remove confidential info before pasting.
             </p>
             <button
               onClick={handleAnalyze}
@@ -184,15 +200,13 @@ export default function Home() {
               </div>
               <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                 <h2 className="font-semibold text-sm text-slate-700 mb-2">
-                  Brief Summary (Editable)
+                  Editable Brief Summary
                 </h2>
                 <textarea
                   rows={3}
                   value={result.summary}
-                  onChange={(e) =>
-                    setResult({ ...result, summary: e.target.value })
-                  }
-                  className="w-full text-sm border border-slate-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  onChange={(e) => setResult({ ...result, summary: e.target.value })}
+                  className="w-full text-sm border border-slate-200 rounded-lg p-2"
                 />
               </div>
               <button
@@ -205,24 +219,43 @@ export default function Home() {
 
             <section className="lg:col-span-2 space-y-6">
               <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
-                <h2 className="font-semibold text-lg">Extracted Points</h2>
-                {result.points.map((p) => (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-semibold text-lg">Extracted Points</h2>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(["all", "confirmed", "unclear", "missing"] as const).map((tab) => (
+                      <button
+                        key={tab}
+                        onClick={() => setFilter(tab)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium border ${
+                          filter === tab
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-white text-slate-700 border-slate-300"
+                        }`}
+                      >
+                        {tab}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {filteredPoints.map((p) => (
                   <div
                     key={p.id}
-                    className={`rounded-lg border p-3 text-sm space-y-1 ${labelStyle[p.label]}`}
+                    className={`rounded-lg border p-3 text-sm space-y-1 ${LABEL_BADGE[p.label]}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold uppercase text-xs tracking-wide">
                         {p.label} • {p.category}
                       </span>
+                      {p.label !== "confirmed" && (
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white/70">
+                          To be confirmed
+                        </span>
+                      )}
                     </div>
                     <p className="font-medium">{p.text}</p>
-                    {p.quote && (
-                      <p className="text-xs italic opacity-90">
-                        Quote: &ldquo;{p.quote}&rdquo;
-                      </p>
-                    )}
-                    {p.reason && <p className="text-xs opacity-90">{p.reason}</p>}
+                    {p.quote && <p className="text-xs italic">Quote: &ldquo;{p.quote}&rdquo;</p>}
+                    {p.reason && <p className="text-xs">{p.reason}</p>}
                   </div>
                 ))}
               </div>
@@ -241,8 +274,28 @@ export default function Home() {
                       }}
                       className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-1.5"
                     />
+                    <button
+                      onClick={() => removeDeliverable(d.id)}
+                      className="px-2.5 py-1.5 text-xs rounded-lg border border-red-200 text-red-700 hover:bg-red-50"
+                    >
+                      Remove
+                    </button>
                   </div>
                 ))}
+                <div className="flex gap-2 pt-1">
+                  <input
+                    value={newDeliverable}
+                    onChange={(e) => setNewDeliverable(e.target.value)}
+                    placeholder="Add deliverable item..."
+                    className="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-1.5"
+                  />
+                  <button
+                    onClick={addDeliverable}
+                    className="px-4 py-1.5 text-sm rounded-lg bg-slate-900 text-white"
+                  >
+                    Add
+                  </button>
+                </div>
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
@@ -251,9 +304,7 @@ export default function Home() {
                   <button
                     onClick={() =>
                       copyText(
-                        result.questions
-                          .map((q, i) => `${i + 1}. ${q.text}`)
-                          .join("\n"),
+                        result.questions.map((q, i) => `${i + 1}. ${q.text}`).join("\n"),
                         "questions"
                       )
                     }
