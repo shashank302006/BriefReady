@@ -1,10 +1,18 @@
-
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from backend.schemas import AnalyzeRequest, AnalyzeResponse
+
 
 app = FastAPI(title="BriefReady API")
 
-
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "error": exc.detail
+        }
+    )
 @app.get("/api/health")
 def health_check():
     return {"status": "ok"}
@@ -15,15 +23,21 @@ def analyze_request(request: AnalyzeRequest):
 
     if not request.request_text.strip():
         raise HTTPException(
-            status_code=400,
-            detail="Please paste a client request first."
-        )
+        status_code=400,
+        detail={
+            "code": "EMPTY_REQUEST",
+            "message": "Please paste a client request first."
+        }
+    )
 
     if len(request.request_text) > 10000:
         raise HTTPException(
-            status_code=400,
-            detail="This request is too long. Please shorten it."
-        )
+        status_code=400,
+        detail={
+            "code": "REQUEST_TOO_LONG",
+            "message": "This request is too long. Please shorten it."
+        }
+    )
 
     return AnalyzeResponse(
         summary="The client wants a portfolio website with a photo gallery by 20 January.",
