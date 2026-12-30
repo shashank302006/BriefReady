@@ -1,7 +1,7 @@
 def verification_agent(state):
     message = state["request_text"]
     good_points = []
-    good_id=[]
+    good_ids=[]
 
     for point in state["points"]:
         quote = point["quote"]
