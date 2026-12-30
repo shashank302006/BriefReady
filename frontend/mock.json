@@ -1,0 +1,44 @@
+{
+  "summary": "The client wants a portfolio website with a photo gallery by 20 January.",
+  "points": [
+    {
+      "id": "p1",
+      "label": "confirmed",
+      "category": "feature",
+      "text": "Photo gallery",
+      "quote": "with a photo gallery",
+      "reason": null
+    },
+    {
+      "id": "p2",
+      "label": "confirmed",
+      "category": "deadline",
+      "text": "Finish by 20 January",
+      "quote": "by 20 January",
+      "reason": null
+    },
+    {
+      "id": "p3",
+      "label": "unclear",
+      "category": "design",
+      "text": "Modern look",
+      "quote": "modern",
+      "reason": "People understand 'modern' differently."
+    },
+    {
+      "id": "p4",
+      "label": "missing",
+      "category": "content",
+      "text": "Who sends the photos",
+      "quote": null,
+      "reason": "The gallery cannot be finished without photos."
+    }
+  ],
+  "deliverables": [
+    { "id": "d1", "text": "Photo gallery page", "point_id": "p1" }
+  ],
+  "questions": [
+    { "id": "q1", "text": "Can you share two or three websites that look modern to you?", "point_id": "p3" },
+    { "id": "q2", "text": "Who will send the photos, and by when?", "point_id": "p4" }
+  ]
+}
