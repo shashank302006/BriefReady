@@ -1,8 +1,8 @@
 ﻿export interface AnalyzePayload {
-brief: string;
+request_text: string;
 }
 
-const DEFAULT_API_BASE = "http://127.0.0.1:8000";
+const DEFAULT_API_BASE = "http://localhost:8000";
 
 export async function analyzeBrief(brief: string) {
 const trimmed = brief.trim();
@@ -17,7 +17,7 @@ try {
 res = await fetch(`${baseUrl}/api/analyze`, {
   method: "POST",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ brief: trimmed }),
+  body: JSON.stringify({ request_text: trimmed }),
 });
 } catch {
 throw new Error(
