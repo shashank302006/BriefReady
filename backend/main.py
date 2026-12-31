@@ -6,7 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 app = FastAPI(title="BriefReady API")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[
+        "http://localhost:3000",
+        "https://briefready-gamma-ecru.vercel.app",
+        "https://brief-ready-nu-nine.vercel.app",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
